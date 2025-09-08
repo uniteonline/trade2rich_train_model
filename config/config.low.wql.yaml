@@ -1,0 +1,124 @@
+# =========================
+# config.yaml
+# =========================
+
+# General Settings
+pipeline_run_settings:
+  log_return_cols: ["open", "high", "low", "close"]
+  targets_to_train: ["low_log_ret"]
+  cols_to_exclude_from_scaling: ["top_100_percent_smooth_diff_1"]
+
+# Data Loading Settings (CryptoDataLoader)
+data_loader_params:
+  csv_path: "/home/ubuntu/autogluon/dataset/aggregated_data_0410_0825.csv"
+  ts_col_name: "ts"
+  item_id: "btc_min"
+  trimmer_cols_to_check: null
+
+
+# Model Training Settings (ModelTrainer & AutogluonTrainingPipeline)
+training_params:
+  prediction_length: 32
+  eval_metric: "mean_wQuantileLoss"
+  trainer_save_path_prefix: "autogluon_btc_pipeline_v9_wql"
+  fit_presets: "best_quality"
+  quantile_levels: [0.05, 0.25, 0.5, 0.75, 0.95]
+
+  eval_prob_calibrator_tpl: "pcal_low_f1_8m__{model}"
+  # 评估/上线都用：值域校准模板（支持 {model} 和 {h}）
+  eval_value_calibrator_tpl: "affine_low_{model}_h{h}"
+  # 校准滚窗：多取一些窗口更稳（按需要可继续增大）
+  calib_num_windows: 200
+  # 每窗步距（保持你现有逻辑，如未设置则默认 pred_len=64）
+  calib_num_stride: 32
+  # 值域校准斜率下限：1.0 = 绝不缩波动，只能保留或放大
+  value_calib_min_slope: 1.0
+  context_length: 832
+
+  enable_ensemble: false   # 避免模型平均带来的过度平滑（方差被压）
+  hyperparameter_tune_kwargs:
+    num_trials: 10
+    searcher: "random"       # 可选: "auto" / "random" / "bayes"
+    scheduler: "FIFO"      
+
+  fit_time_limit: null
+  use_tuning_data: false
+  test_num_windows: 50
+  num_val_windows: 4
+  refit_full: true
+  refit_every_n_windows: 1
+
+  hyperparameters:
+    # 使用搜索空间；你的解析器会把 "ag.space.*" 转成真实空间对象
+    DeepAR_ab_1024:
+      batch_size: 1024
+      context_length: 832
+      lr: "ag.space.Real(5.4e-05, 6.6e-05, log=True)"
+      hidden_size: 192
+      num_layers: "ag.space.Categorical(2, 3)"
+      dropout_rate: "ag.space.Real(0.075, 0.100, log=False)"
+      scaling: false
+      distr_output: "StudentTOutput"
+      lags_seq: [1, 2, 3, 5, 15, 60, 120, 360, 720,1440]
+      early_stopping_patience: 6
+      trainer_kwargs:
+        max_epochs: 200
+        gradient_clip_val: 1.0
+        precision: 32
+
+
+# Covariate Settings - 通用设置
+covariate_params:
+  known_covariates_names:
+    - market_closed
+    - horizon_id
+    - minute_sin
+    - minute_cos
+    - dow_sin
+    - dow_cos
+
+# 目标特定配置（你当前只训练 low_log_ret，但保留 high 的校准块不影响）
+target_specific_params:
+  ################################################################
+  # HIGH — 点预测 + 5×分位（各自 4 m / 8 m 两套校准器）
+  ################################################################
+  high_log_ret:
+    fit_time_limit: 604800
+    calibrators:
+      point_f1_4m: { horizon_slice: [2, 5], name: pcal_high_f1_4m, pkl_path: models/pcal_high_f1_4m.pkl }
+      point_f1_8m: { horizon_slice: [2, 9], name: pcal_high_f1_8m, pkl_path: models/pcal_high_f1_8m.pkl }
+      q05_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.05, name: q05_high_f1_4m, pkl_path: models/q05_high_f1_4m.pkl }
+      q05_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.05, name: q05_high_f1_8m, pkl_path: models/q05_high_f1_8m.pkl }
+      q25_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.25, name: q25_high_f1_4m, pkl_path: models/q25_high_f1_4m.pkl }
+      q25_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.25, name: q25_high_f1_8m, pkl_path: models/q25_high_f1_8m.pkl }
+      q50_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.50, name: q50_high_f1_4m, pkl_path: models/q50_high_f1_4m.pkl }
+      q50_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.50, name: q50_high_f1_8m, pkl_path: models/q50_high_f1_8m.pkl }
+      q75_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.75, name: q75_high_f1_4m, pkl_path: models/q75_high_f1_4m.pkl }
+      q75_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.75, name: q75_high_f1_8m, pkl_path: models/q75_high_f1_8m.pkl }
+      q95_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.95, name: q95_high_f1_4m, pkl_path: models/q95_high_f1_4m.pkl }
+      q95_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.95, name: q95_high_f1_8m, pkl_path: models/q95_high_f1_8m.pkl }
+    value_calibrator_pkl_path: "models/value_high_tailtemp.pkl"
+    # 轻微放大均值预测的摆幅（如发现仍偏“平”，可在 1.05~1.25 间微调）
+    value_calib_min_slope: 1.00
+
+  ################################################################
+  # LOW — 结构与 HIGH 对称
+  ################################################################
+  low_log_ret:
+    fit_time_limit: 604800
+    calibrators:
+      point_f1_4m: { horizon_slice: [2, 5], name: pcal_low_f1_4m,  pkl_path: models/pcal_low_f1_4m.pkl }
+      point_f1_8m: { horizon_slice: [2, 9], name: pcal_low_f1_8m,  pkl_path: models/pcal_low_f1_8m.pkl }
+      q05_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.05, name: q05_low_f1_4m, pkl_path: models/q05_low_f1_4m.pkl }
+      q05_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.05, name: q05_low_f1_8m, pkl_path: models/q05_low_f1_8m.pkl }
+      q25_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.25, name: q25_low_f1_4m, pkl_path: models/q25_low_f1_4m.pkl }
+      q25_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.25, name: q25_low_f1_8m, pkl_path: models/q25_low_f1_8m.pkl }
+      q50_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.50, name: q50_low_f1_4m, pkl_path: models/q50_low_f1_4m.pkl }
+      q50_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.50, name: q50_low_f1_8m, pkl_path: models/q50_low_f1_8m.pkl }
+      q75_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.75, name: q75_low_f1_4m, pkl_path: models/q75_low_f1_4m.pkl }
+      q75_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.75, name: q75_low_f1_8m, pkl_path: models/q75_low_f1_8m.pkl }
+      q95_f1_4m:  { horizon_slice: [2, 5], quantile_key: 0.95, name: q95_low_f1_4m, pkl_path: models/q95_low_f1_4m.pkl }
+      q95_f1_8m:  { horizon_slice: [2, 9], quantile_key: 0.95, name: q95_low_f1_8m, pkl_path: models/q95_low_f1_8m.pkl }
+    value_calibrator_pkl_path: "models/value_low_tailtemp.pkl"
+    # 轻微放大均值预测的摆幅（如发现仍偏“平”，可在 1.05~1.25 间微调）
+    value_calib_min_slope: 1.00

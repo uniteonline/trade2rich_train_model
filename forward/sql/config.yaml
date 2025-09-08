@@ -1,0 +1,6 @@
+timescaledb:
+  host: "localhost"
+  port: 5432
+  dbname: "trade2rich"  # 替换为您的数据库名
+  user: "postgres"    # 替换为您的用户名
+  password: "Bb41912#"  # 替换为您的密码

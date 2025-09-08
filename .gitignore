@@ -1,0 +1,19 @@
+# === secrets / 凭证 ===
+forward/data_process/auth/
+**/token.json
+**/client_secret*.json
+.env
+.env.* 
+*.pem
+*.p12
+*.key
+
+# === 你的数据文件（按你要求忽略这个CSV）===
+dataset/aggregated_data_0410_0825.csv
+
+# === 常见Python忽略项 ===
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/

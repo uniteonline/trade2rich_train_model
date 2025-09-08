@@ -1,0 +1,70 @@
+# General Settings
+pipeline_run_settings:
+  targets_to_train: ["high"] # 要训练的目标列表
+  cols_to_exclude_from_scaling : ["open", "low","close","volume"] # 不参与缩放的列
+
+# Data Loading Settings (CryptoDataLoader)
+data_loader_params:
+  csv_path: "/home/ubuntu/autogluon/dataset/aggregated_data.csv" # 【需替换】CSV文件路径
+  ts_col_name: "ts"                 # 时间戳列的名称或索引 (例如 0)
+  item_id: "btc_min"                # 分配给该时间序列的 item_id
+  trimmer_cols_to_check: null       # WarmupNaTRimmer 检查的列列表 (null 表示所有列，或 ["col1", "col2"])
+  scaler_stats_dir: "/home/ubuntu/autogluon/dataloader/pipeline_scaler_stats" # FeatureScaler 统计数据保存目录
+  scaler_stats_filename: "shared_feature_scaler_stats.json" # 所有目标共享这一个scaler统计文件
+
+# Model Training Settings (ModelTrainer & AutogluonTrainingPipeline)
+training_params:
+  prediction_length: 64             # 预测未来多少个时间步
+  eval_metric: "MAE"                # 模型评估和选择的指标
+  trainer_save_path_prefix: "autogluon_btc_pipeline" # 训练器保存路径的前缀 (会自动附加目标名)
+  fit_presets: "best_quality"       # 【修改】使用最高质量预设进行深度训练
+  fit_time_limit: null              # 【修改】通用时间限制设为null，让 AutoGluon 或特定目标配置决定。
+                                    # 如果特定目标没有设置，则 AutoGluon 会根据 preset 决定。
+  use_tuning_data: false             # 是否在fit时显式划分或使用tuning_data
+  test_set_ratio: 0.25
+
+
+  #【新增】可选：调整回测窗口数量和最终模型重拟合
+  num_val_windows: 10            # 增加回测窗口数以获得更鲁棒的验证，默认为1。会增加训练时间。
+  refit_full: true                # 在所有数据 (train + tuning) 上重新训练最佳模型，默认为False或模型决定。
+
+  # 【新增】为常见的深度学习模型指定一些超参数以尝试提高GPU利用率和训练深度
+  # 注意：以下模型名称和参数名需要与您AutoGluon版本和presets实际调用的模型匹配。
+  # 如果模型不适用或参数名错误，这些设置会被忽略。
+  hyperparameters:
+    SimpleFeedForward: # 也称为 MLP
+      batch_size: 128
+    DeepAR:
+      batch_size: 256               # 尝试更大的batch_size以提高GPU利用率 (需监控GPU内存)
+    TemporalFusionTransformer:
+
+      hidden_dim: ag.space.Categorical(32, 64, 128)
+      batch_size: 64
+    ARIMA:                          # Multi-Horizon Quantile CNN
+      batch_size: 256
+    PatchTST:                       # 如果 "best_quality" 预设包含它
+      batch_size: 128
+    Zero:                     # 如果 "best_quality" 预设包含它
+      batch_size: 64
+    CrostonSBA:                       # 如果 "best_quality" 预设包含它
+      batch_size: 64
+    Chronos:                   # 如果 presets 包含 Chronos 模型
+      batch_size: 32                # Chronos 对 batch_size 比较敏感
+    TiDE:
+      batch_size: 32
+
+hyperparameter_tune_kwargs:
+  num_trials: 150
+  searcher: "random"
+
+# Covariate Settings - 通用设置
+covariate_params:
+  known_covariates_names: ["market_closed"] # 已知协变量的列名列表
+
+# Target-Specific Parameters (覆盖或补充通用设置)
+target_specific_params:
+  high: # 'high' 目标的特定参数
+    fit_time_limit: 7200 # 2 hours，这个会覆盖通用的 fit_time_limit: null
+
+  low:  # 'low' 目标的特定参数
+    fit_time_limit: 4000 # 约 1.1 hours

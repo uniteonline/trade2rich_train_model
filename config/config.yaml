@@ -1,0 +1,61 @@
+# General Settings
+pipeline_run_settings:
+  targets_to_train: ["high"] # 要训练的目标列表
+  cols_to_exclude_from_scaling : ["open", "low","close","top_100_percent_smooth_diff_1"]
+
+# Data Loading Settings (CryptoDataLoader)
+data_loader_params:
+  csv_path: "/home/ubuntu/autogluon/dataset/aggregated_data0410-0517.csv" # 【需替换】CSV文件路径
+  ts_col_name: "ts"                 # 时间戳列的名称或索引 (例如 0)
+  item_id: "btc_min"                # 分配给该时间序列的 item_id
+  trimmer_cols_to_check: null       # WarmupNaTRimmer 检查的列列表 (null 表示所有列，或 ["col1", "col2"])
+  scaler_stats_dir: "/home/ubuntu/autogluon/dataloader/pipeline_scaler_stats" # FeatureScaler 统计数据保存目录
+  scaler_stats_filename: "shared_feature_scaler_stats.json" # 所有目标共享这一个scaler统计文件
+
+# Model Training Settings (ModelTrainer & AutogluonTrainingPipeline)
+training_params:
+  prediction_length: 64             # 预测未来多少个时间步
+  eval_metric: "MAE"                # 模型评估和选择的指标
+  trainer_save_path_prefix: "autogluon_btc_pipeline" # 训练器保存路径的前缀 (会自动附加目标名)
+  fit_presets: "best_quality"       # 【修改】使用最高质量预设进行深度训练
+  fit_time_limit: null              # 【修改】通用时间限制设为null，让 AutoGluon 或特定目标配置决定。
+                                    # 如果特定目标没有设置，则 AutoGluon 会根据 preset 决定。
+  use_tuning_data: false             # 是否在fit时显式划分或使用tuning_data
+  test_set_ratio: 0.25
+
+
+  num_val_windows: 10
+  refit_full: true                # 在所有数据 (train + tuning) 上重新训练最佳模型，默认为False或模型决定。
+
+  hyperparameters:
+    TemporalFusionTransformer:
+      enable_amp: true
+      context_length: 832
+      #hidden_dim: 160
+      batch_size: 128             
+      #hidden_continuous_size: 80
+      lr: ag.space.Real(1e-4, 1e-2, log=True)
+      # dropout_rate: 0.15
+      # weight_decay: 1e-4 
+      early_stopping_patience: 5  
+      # min_delta: 0.0005
+      # trainer_kwargs:
+      #   gradient_clip_val: 0.5     # 防爆梯度
+
+           
+  hyperparameter_tune_kwargs:
+    num_trials: 30
+    searcher: "random"
+    scheduler: "FIFO"
+
+# Covariate Settings - 通用设置
+covariate_params:
+  known_covariates_names: ["market_closed"] # 已知协变量的列名列表
+
+# Target-Specific Parameters (覆盖或补充通用设置)
+target_specific_params:
+  high: # 'high' 目标的特定参数
+    fit_time_limit: 7200 # 2 hours，这个会覆盖通用的 fit_time_limit: null
+
+  low:  # 'low' 目标的特定参数
+    fit_time_limit: 864000 

@@ -1,0 +1,26 @@
+moirai:
+  server_url: "https://16.163.95.75:8444"
+  token_header_value: "kasaraexp@gmail.com"
+  mins: 1440
+  keep_rows: 576
+  download_dir: "temp_download_csv"
+  request_timeout: 30
+  auth_dir: "auth"
+
+timesfm:
+  server_url: "http://16.163.95.75:8444"
+  token_header_value: "kasaraexp@gmail.com"
+  mins: 1440
+  keep_rows: 640
+  download_dir: "temp_download_csv"
+  request_timeout: 600
+  auth_dir: "auth"
+
+tft:
+  server_url: "http://16.163.95.75:8444"
+  token_header_value: "kasaraexp@gmail.com"
+  mins: 1440
+  keep_rows: 640
+  download_dir: "temp_download_csv"
+  request_timeout: 600
+  auth_dir: "auth"

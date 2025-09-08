@@ -1,0 +1,66 @@
+# General Settings
+pipeline_run_settings:
+  targets_to_train: ["low"] # 要训练的目标列表
+  cols_to_exclude_from_scaling : ["open", "high","close","volume","top_100_percent_smooth_diff_1"] # 不参与缩放的列
+
+
+# Data Loading Settings (CryptoDataLoader)
+data_loader_params:
+  csv_path: "/home/ubuntu/autogluon/dataset/aggregated_data0410-0517.csv" # 【需替换】CSV文件路径
+  ts_col_name: "ts"               # 时间戳列的名称或索引 (例如 0)
+  item_id: "btc_min"              # 分配给该时间序列的 item_id
+  trimmer_cols_to_check: null     # WarmupNaTRimmer 检查的列列表 (null 表示所有列，或 ["col1", "col2"])
+  scaler_stats_dir: "/home/ubuntu/autogluon/dataloader/pipeline_scaler_stats" # FeatureScaler 统计数据保存目录
+  scaler_stats_filename: "shared_feature_scaler_stats.json" # 所有目标共享这一个scaler统计文件
+
+# Model Training Settings (ModelTrainer & AutogluonTrainingPipeline)
+training_params:
+  prediction_length: 64           # 预测未来多少个时间步
+  eval_metric: "MAE"                # 模型评估和选择的指标
+  trainer_save_path_prefix: "autogluon_btc_pipeline" # 训练器保存路径的前缀 (会自动附加目标名)
+  fit_presets: "best_quality"       # 使用最高质量预设 (仍然有用，会影响TFT的某些默认行为)
+  fit_time_limit: null              # 通用时间限制设为null，让 AutoGluon 或特定目标配置决定。
+  use_tuning_data: false            # 确保为false，以启用num_val_windows
+  test_set_ratio: 0.25
+
+  num_val_windows: 15               
+  refit_full: true                  
+
+  hyperparameters:
+    TemporalFusionTransformer:
+      lr: 1.5210524830414922e-05 #ag.space.Real(5e-5, 3e-3, log=True)
+      batch_size: 512
+      enable_amp: true
+      context_length:  ag.space.Categorical(448, 640, 768,1024)
+      hidden_size: 145                          #ag.space.Categorical(160, 256, 320)
+      hidden_continuous_size: 21
+      clip_grad_norm: 0.03708871253117822
+      early_stopping_patience: 10
+      num_heads: 5
+      dropout_rate: 0.23329703965454043
+      lstm_layers: 2 
+
+
+  hyperparameter_tune_kwargs:
+    num_trials: 4             # 保持 HPO 启用，并为TFT进行150次试验
+    searcher: "random"          # 或 "bayesopt" 等
+    scheduler: "FIFO"
+    max_t: 100        # epoch 数  
+    grace_period: 10
+    reduction_factor: 3 # rung 间资源倍率
+    resources_per_trial: # 添加此项
+      gpu: 0.25            # 4 个 trial 并行抢 1 GPU
+      cpu: 8
+
+# Covariate Settings - 通用设置
+covariate_params:
+  known_covariates_names: ["market_closed"] # 已知协变量的列名列表
+
+# Target-Specific Parameters (覆盖或补充通用设置)
+target_specific_params:
+  high: # 'high' 目标的特定参数
+    fit_time_limit: 86400  #129600 
+
+
+  low:  # 'low' 目标的特定参数 (如果将来要训练这个目标)
+    fit_time_limit: 86400  #129600 
